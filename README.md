@@ -1,6 +1,6 @@
 # Decision Records
 
-Records audio from your microphone, transcribes it using OpenAI Whisper, and summarizes it using AWS Bedrock.
+Records audio from your microphone, transcribes it using OpenAI Whisper, and summarizes it with Claude through an AI gateway.
 
 ## Requirements
 
@@ -31,7 +31,15 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 4. (Optional) Install ffmpeg
+### 4. Create your configuration
+
+```sh
+cp config.example.toml config.toml
+```
+
+Then edit `config.toml` (see [Configuration](#configuration)). `config.toml` is ignored by git, so your local settings stay out of the repository.
+
+### 5. (Optional) Install ffmpeg
 
 Whisper may require `ffmpeg` for some audio formats:
 
@@ -49,33 +57,40 @@ python agent.py
 - Starts recording from the configured device
 - Press Enter to stop recording
 - Transcribes the audio using Whisper
-- Summarizes the transcription using AWS Bedrock
+- Summarizes the transcription with Claude through the AI gateway
 
 ## Project Structure
 
 - **`record.py`** — Records audio from the microphone and saves to WAV. Multi-channel audio is mixed down to mono.
 - **`transcribe.py`** — Transcribes the WAV file using Whisper.
-- **`summarize.py`** — Summarizes text using AWS Bedrock.
+- **`summarize.py`** — Summarizes text with Claude through the AI gateway.
 - **`agent.py`** — Orchestrates recording, transcription, and summarization.
+- **`config.py`** — Loads `config.toml` into a `Config` object.
+- **`config.example.toml`** — Template for `config.toml`, the local (git-ignored) recording, transcription, and summarization settings.
 
 ## Configuration
 
-### Recording (`record.py`)
+Settings live in `config.toml` (created from `config.example.toml`, not committed to git) and are loaded by `config.py` into a `Config` object used by `agent.py`.
 
-- `DEVICE`: Audio device index (default: `7`)
-- `SAMPLE_RATE`: Sample rate in Hz (default: `16000`)
-- `CHANNELS`: Number of audio channels (default: `17`)
-- `FILE_NAME`: Output WAV file (default: `output_sounddevice.wav`)
+### `[recording]`
 
-### Transcription (`transcribe.py`)
+- `device`: Audio device index
+- `sample_rate`: Sample rate in Hz (default: `16000`)
+- `channels`: Number of audio channels
+- `dtype`: Sample format (default: `int16`)
 
-- `MODEL_NAME`: Whisper model to use (default: `turbo`; options: `tiny`, `base`, `small`, `medium`, `large`, `turbo`)
+### `[transcription]`
 
-### Summarization (`agent.py`)
+- `whisper_model`: Whisper model to use (default: `turbo`; options: `tiny`, `base`, `small`, `medium`, `large`, `turbo`)
 
-- `MODEL_ID`: AWS Bedrock model ID
-- `REGION`: AWS region
-- `AWS_PROFILE`: AWS credentials profile
+### `[summarization]`
+
+- `model`: Claude model name on the AI gateway (default: `claude-haiku-4-5`)
+- `base_url`: AI gateway URL. No default: set it here or in the `ANTHROPIC_BASE_URL` environment variable (which takes precedence).
+
+- `keychain_service`: Name of the macOS keychain item that holds the API key. Required unless `ANTHROPIC_API_KEY` is set.
+
+The API key itself is never stored in the config file. It is read from the `ANTHROPIC_API_KEY` environment variable if set, otherwise from the keychain item named by `keychain_service`.
 
 ## Audio Capture with BlackHole
 
@@ -98,10 +113,11 @@ python agent.py
    ```
    Note the index of BlackHole 16ch or your Aggregate Device from the printed list.
 
-5. Update `record.py`:
-   ```python
-   DEVICE = 7      # Replace with your device index
-   CHANNELS = 16   # 16 for blackhole-16ch, 2 for blackhole-2ch
+5. Update `config.toml`:
+   ```toml
+   [recording]
+   device = 7      # Replace with your device index
+   channels = 16   # 16 for blackhole-16ch, 2 for blackhole-2ch
    ```
 
 ### Typical Workflows

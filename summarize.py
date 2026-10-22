@@ -1,40 +1,39 @@
-import boto3
-import json
+import os
+import subprocess
 import sys
 
+import anthropic
 
-def summarize(text, model_id, region_name="us-east-1", aws_profile=None, system_prompt=""):
-    """Summarize text using an AWS Bedrock model."""
-    if aws_profile:
-        session = boto3.Session(profile_name=aws_profile, region_name=region_name)
-        bedrock = session.client("bedrock-runtime")
-    else:
-        bedrock = boto3.client("bedrock-runtime", region_name=region_name)
 
-    payload = {
-        "system": system_prompt,
-        "messages": [
-            {"role": "user", "content": f"Transcription:\n{text}"}
-        ],
-        # ~170 tokens per minute of audio, so 20k tokens should cover ~2 hours of transcription
-        "max_tokens": 20000,
-        "temperature": 0.3,
-        "anthropic_version": "bedrock-2023-05-31"
-    }
-
-    try:
-        response = bedrock.invoke_model(
-            modelId=model_id,
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(payload)
-        )
-    except Exception as e:
-        print(f"Error calling Bedrock: {e}", file=sys.stderr)
-        return None
-
-    result = json.loads(response["body"].read().decode())
-    return "".join(
-        part["text"] for part in result.get("content", [])
-        if part.get("type") == "text" and "text" in part
+def _api_key(keychain_service):
+    """Read the AI gateway key from ANTHROPIC_API_KEY, or else from the given macOS keychain item."""
+    key = os.environ.get("ANTHROPIC_API_KEY")
+    if key:
+        return key
+    result = subprocess.run(
+        ["security", "find-generic-password", "-s", keychain_service, "-w"],
+        capture_output=True, text=True, check=True
     )
+    return result.stdout.strip()
+
+
+def summarize(text, model, base_url, keychain_service=None, system_prompt=""):
+    """Summarize text using a Claude model through the AI gateway."""
+    try:
+        client = anthropic.Anthropic(
+            base_url=base_url,
+            api_key=_api_key(keychain_service)
+        )
+        with client.messages.stream(
+            model=model,
+            system=system_prompt,
+            messages=[
+                {"role": "user", "content": f"Transcription:\n{text}"}
+            ],
+            # ~170 tokens per minute of audio, so 20k tokens should cover ~2 hours of transcription
+            max_tokens=20000,
+        ) as stream:
+            return stream.get_final_text()
+    except Exception as e:
+        print(f"Error calling AI gateway: {e}", file=sys.stderr)
+        return None

@@ -20,20 +20,7 @@ from pathlib import Path
 from record import list_audio_devices, record_audio
 from transcribe import transcribe_audio
 from summarize import summarize
-
-# Recording configuration
-DEVICE = 8
-SAMPLE_RATE = 16000
-CHANNELS = 17
-DTYPE = 'int16'
-
-# Transcription configuration
-WHISPER_MODEL = "turbo"  # Options: tiny, base, small, medium, large, turbo
-
-# Summarization configuration
-MODEL_ID = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
-REGION = "eu-central-1"
-AWS_PROFILE = "mykn-analytics-dev-admin"
+from config import load_config
 
 
 def load_skill(name):
@@ -70,6 +57,7 @@ def main():
         help="Path to an audio file. Skips recording but still transcribes.",
     )
     args = parser.parse_args()
+    config = load_config()
 
     if args.transcription and args.audio:
         parser.error("--transcription and --audio are mutually exclusive.")
@@ -100,11 +88,14 @@ def main():
             print("=== Audio Recorder & Transcriber ===\n")
             list_audio_devices()
 
-            if not record_audio(DEVICE, SAMPLE_RATE, CHANNELS, audio_file, DTYPE):
+            if not record_audio(
+                config.recording.device, config.recording.sample_rate,
+                config.recording.channels, audio_file, config.recording.dtype
+            ):
                 print("Recording failed.")
                 return
 
-        transcription = transcribe_audio(audio_file, WHISPER_MODEL)
+        transcription = transcribe_audio(audio_file, config.transcription.whisper_model)
         if not transcription:
             print("No transcription available.")
             return
@@ -112,10 +103,11 @@ def main():
         transcription_path.write_text(transcription, encoding="utf-8")
         print(f"Transcription saved to {transcription_path}")
 
-    print("\nSummarizing with AWS Bedrock...")
+    print("\nSummarizing with AI gateway...")
     summary = summarize(
-        transcription, MODEL_ID, REGION,
-        aws_profile=AWS_PROFILE,
+        transcription, config.summarization.model,
+        base_url=config.summarization.base_url,
+        keychain_service=config.summarization.keychain_service,
         system_prompt=skill_prompt
     )
     if not summary:

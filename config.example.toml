@@ -1,0 +1,16 @@
+# Configuration for agent.py
+# Copy this file to config.toml and adjust it. config.toml is not committed to git.
+
+[recording]
+device = 8          # Audio device index (run `python agent.py <skill>` to list devices)
+sample_rate = 16000 # Hz
+channels = 17
+dtype = "int16"
+
+[transcription]
+whisper_model = "turbo" # Options: tiny, base, small, medium, large, turbo
+
+[summarization]
+model = "claude-haiku-4-5"                  # Claude model name on the AI gateway
+#base_url = "https://your-gateway.example.com"  # Required unless ANTHROPIC_BASE_URL is set (which takes precedence)
+#keychain_service = "your-keychain-item"        # macOS keychain item holding the API key; required unless ANTHROPIC_API_KEY is set (which takes precedence)
