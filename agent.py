@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from record import list_audio_devices, record_audio
-from transcribe import transcribe_audio
+from transcribe import transcribe_audio, transcribe_diarized
 from summarize import summarize
 from config import load_config
 
@@ -53,6 +53,26 @@ def load_skill(name):
         meta = parse_frontmatter(match.group(1))
         content = content[match.end():]
     return Skill(prompt=content.strip(), diarize=meta.get("diarize", "").lower() == "true")
+
+
+DIARIZED_LINE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\] [^:]+: ", re.MULTILINE)
+
+
+def looks_diarized(transcription):
+    """True for a transcription in the `[HH:MM:SS] Speaker: text` format written by transcribe_diarized."""
+    return bool(DIARIZED_LINE.match(transcription.lstrip()))
+
+
+def speaker_note(me_name):
+    """Explains the diarized transcription format to the summarizer."""
+    return (
+        "\n\n## Speakers\n\n"
+        "The transcription is diarized: each line is `[HH:MM:SS] Speaker: text`, where the time counts "
+        "from the start of the recording. "
+        f"`{me_name}` is the user who recorded the meeting; every other label is another participant. "
+        "Attribute decisions, proposals, and action items to the speakers who made them "
+        "when the transcription makes that clear."
+    )
 
 
 def list_skills():
@@ -97,6 +117,7 @@ def main():
             print(f"Transcription file not found: {args.transcription}", file=sys.stderr)
             sys.exit(1)
         transcription = args.transcription.read_text(encoding="utf-8")
+        diarized = looks_diarized(transcription)
     else:
         if args.audio:
             if not args.audio.exists():
@@ -118,7 +139,12 @@ def main():
                 print("Recording failed.")
                 return
 
-        transcription = transcribe_audio(audio_file, config.transcription.whisper_model)
+        if skill.diarize:
+            transcription, diarized = transcribe_diarized(
+                audio_file, config.transcription.whisper_model, config.diarization.me
+            )
+        else:
+            transcription, diarized = transcribe_audio(audio_file, config.transcription.whisper_model), False
         if not transcription:
             print("No transcription available.")
             return
@@ -126,12 +152,16 @@ def main():
         transcription_path.write_text(transcription, encoding="utf-8")
         print(f"Transcription saved to {transcription_path}")
 
+    system_prompt = skill.prompt
+    if diarized:
+        system_prompt += speaker_note(config.diarization.me)
+
     print("\nSummarizing with AI gateway...")
     summary = summarize(
         transcription, config.summarization.model,
         base_url=config.summarization.base_url,
         keychain_service=config.summarization.keychain_service,
-        system_prompt=skill.prompt
+        system_prompt=system_prompt
     )
     if not summary:
         print("Summarization failed.")
