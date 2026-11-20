@@ -39,9 +39,9 @@ cp config.example.toml config.toml
 
 Then edit `config.toml` (see [Configuration](#configuration)). `config.toml` is ignored by git, so your local settings stay out of the repository.
 
-### 5. (Optional) Install ffmpeg
+### 5. Install ffmpeg
 
-Whisper may require `ffmpeg` for some audio formats:
+Whisper uses `ffmpeg` to read audio, and diarization uses it (and `ffprobe`) to split a recording into channels:
 
 - **macOS:** `brew install ffmpeg`
 - **Ubuntu:** `sudo apt-get install ffmpeg`
@@ -59,10 +59,32 @@ python agent.py
 - Transcribes the audio using Whisper
 - Summarizes the transcription with Claude through the AI gateway
 
+## Diarization
+
+Skills whose frontmatter sets `diarize: true` (currently `decision-records` and `meeting-summary`) get a transcription that says who spoke each turn:
+
+```
+[00:03:12] Miguel: I think we should split the importer.
+[00:03:20] Others: Agreed, but not before the release.
+```
+
+- It needs a 2-channel recording, as made by `record.py` from multi-channel input: your mic (`[recording] mic_channel`) on ch0, everyone else on ch1. Each channel is transcribed separately and the segments are merged by start time.
+- Your turns are labelled with `[diarization] me`; everyone else is `Others`.
+- Times count from the start of the recording; paused stretches are not included.
+- With headphones on, your mic only picks up your voice. Without them, the others' voices can also be attributed to you.
+- Files that aren't 2-channel (mono recordings, older recordings, many `--audio` files) fall back to a plain transcription, with a warning.
+- When the transcription is diarized, the summarizer is told how to read the speaker labels. This also applies to a `--transcription` file in that format.
+
+To find your mic channel, run this while speaking and take the channel with the highest level:
+
+```sh
+python -c "import sounddevice as sd, numpy as np; d=sd.rec(48000, samplerate=16000, channels=17, device='Mixed Input'); sd.wait(); print(np.round(np.sqrt((d.astype(float)**2).mean(axis=0)),4))"
+```
+
 ## Project Structure
 
 - **`record.py`** — Records audio from the microphone and saves to WAV. Multi-channel input is saved as 2 channels: your mic (ch0) and a mix of all other channels (ch1).
-- **`transcribe.py`** — Transcribes the WAV file using Whisper.
+- **`transcribe.py`** — Transcribes the WAV file using Whisper, optionally as speaker turns (diarization).
 - **`summarize.py`** — Summarizes text with Claude through the AI gateway.
 - **`agent.py`** — Orchestrates recording, transcription, and summarization.
 - **`config.py`** — Loads `config.toml` into a `Config` object.

@@ -2,6 +2,7 @@
 name: decision-record-summarizer
 description: Summarizes a software development discussion into a structured decision record capturing decisions, technical challenges, proposed solutions, and rationale.
 disable-model-invocation: true
+diarize: true
 ---
 
 # decision-record-summarizer

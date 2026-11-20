@@ -2,6 +2,7 @@
 name: meeting-summary
 description: Summarizes a generic meeting transcription into a structured report covering context, key discussion points, decisions, action items, and open questions. Handles meetings that mix technical topics with organizational, operational, or interpersonal aspects.
 disable-model-invocation: true
+diarize: true
 ---
 
 # meeting-summary
