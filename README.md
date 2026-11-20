@@ -79,6 +79,7 @@ Settings live in `config.toml` (created from `config.example.toml`, not committe
 - `channels`: Number of audio channels
 - `dtype`: Sample format (default: `int16`)
 - `mic_channel`: Input channel of your microphone (default: `0`). With multi-channel input, it is saved on its own as ch0 and all other channels are mixed into ch1, so your voice can be told apart from the other participants. Check the channel order of your Aggregate Device in **Audio MIDI Setup**.
+- `others_channels`: Input channels mixed into ch1, the other participants (default: every channel except the mic). Averaging is what mixes them, so list only the channels that carry the call audio: with a 2-output Multi-Output Device feeding BlackHole, that's its first two channels. Including silent channels makes ch1 quieter.
 
 ### `[transcription]`
 

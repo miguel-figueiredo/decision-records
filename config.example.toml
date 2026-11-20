@@ -6,7 +6,8 @@ device = 8          # Audio device index, or name such as "Mixed Input" (names s
 sample_rate = 16000 # Hz
 channels = 17
 dtype = "int16"
-mic_channel = 0     # Input channel of your microphone; recorded on its own (ch0), the other channels are mixed into ch1
+mic_channel = 0     # Input channel of your microphone; recorded on its own (ch0)
+#others_channels = [1, 2] # Input channels mixed into ch1 (the other participants); default: every channel except the mic
 
 [transcription]
 whisper_model = "turbo" # Options: tiny, base, small, medium, large, turbo

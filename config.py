@@ -18,6 +18,7 @@ class RecordingConfig:
     channels: int
     dtype: str = "int16"
     mic_channel: int = 0
+    others_channels: list[int] | None = None  # None: every channel except the mic
 
 
 @dataclass(frozen=True)

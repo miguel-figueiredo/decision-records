@@ -134,7 +134,7 @@ def main():
             if not record_audio(
                 config.recording.device, config.recording.sample_rate,
                 config.recording.channels, audio_file, config.recording.dtype,
-                config.recording.mic_channel
+                config.recording.mic_channel, config.recording.others_channels
             ):
                 print("Recording failed.")
                 return

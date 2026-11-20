@@ -56,18 +56,19 @@ def list_audio_devices():
     print("=" * 50 + "\n")
 
 
-def split_mic_and_others(block, mic_channel):
-    """Return a 2-column block: the mic channel, and the mean of all other channels."""
+def split_mic_and_others(block, mic_channel, others_channels):
+    """Return a 2-column block: the mic channel, and the mean of the others channels."""
     mic = block[:, mic_channel]
-    others = np.delete(block, mic_channel, axis=1).mean(axis=1)
+    others = block[:, others_channels].mean(axis=1)
     return np.column_stack((mic, others.astype(block.dtype)))
 
 
-def record_audio(device, sample_rate, channels, file_name, dtype='int16', mic_channel=0):
+def record_audio(device, sample_rate, channels, file_name, dtype='int16', mic_channel=0, others_channels=None):
     """Record audio from the microphone.
 
     Multi-channel input is saved as a 2-channel file: ch0 is the mic channel,
-    ch1 is the mix of all other channels (e.g. system audio from BlackHole).
+    ch1 is the mix of the others channels (e.g. system audio from BlackHole).
+    Without others_channels, every channel except the mic is mixed into ch1.
     """
     global q, recording, paused
     recording = True
@@ -80,7 +81,18 @@ def record_audio(device, sample_rate, channels, file_name, dtype='int16', mic_ch
         if not 0 <= mic_channel < channels:
             print(f"mic_channel {mic_channel} is out of range for {channels} channels", file=sys.stderr)
             return False
+        if others_channels is None:
+            others_channels = [c for c in range(channels) if c != mic_channel]
+        others_channels = list(others_channels)
+        if not others_channels or any(not 0 <= c < channels or c == mic_channel for c in others_channels):
+            print(
+                f"others_channels {others_channels} must be non-empty, within 0-{channels - 1}, "
+                f"and not include mic_channel {mic_channel}",
+                file=sys.stderr
+            )
+            return False
         print(f"Mic channel: {mic_channel}")
+        print(f"Others channels: {others_channels}")
     out_channels = 2 if channels > 1 else 1
 
     # Daemon, so a failure while recording doesn't leave the process waiting for a key press
@@ -103,7 +115,7 @@ def record_audio(device, sample_rate, channels, file_name, dtype='int16', mic_ch
                     except queue.Empty:
                         continue
                     if channels > 1:
-                        data = split_mic_and_others(block, mic_channel)
+                        data = split_mic_and_others(block, mic_channel, others_channels)
                     else:
                         data = block
                     file.write(data)
