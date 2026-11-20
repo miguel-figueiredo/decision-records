@@ -13,10 +13,11 @@ DEFAULT_CONFIG_PATH = Path(__file__).parent / "config.toml"
 
 @dataclass(frozen=True)
 class RecordingConfig:
-    device: int
+    device: int | str  # index, or (part of) the device name, which survives devices being plugged in
     sample_rate: int
     channels: int
     dtype: str = "int16"
+    mic_channel: int = 0
 
 
 @dataclass(frozen=True)

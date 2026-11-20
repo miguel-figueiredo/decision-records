@@ -61,7 +61,7 @@ python agent.py
 
 ## Project Structure
 
-- **`record.py`** — Records audio from the microphone and saves to WAV. Multi-channel audio is mixed down to mono.
+- **`record.py`** — Records audio from the microphone and saves to WAV. Multi-channel input is saved as 2 channels: your mic (ch0) and a mix of all other channels (ch1).
 - **`transcribe.py`** — Transcribes the WAV file using Whisper.
 - **`summarize.py`** — Summarizes text with Claude through the AI gateway.
 - **`agent.py`** — Orchestrates recording, transcription, and summarization.
@@ -74,10 +74,11 @@ Settings live in `config.toml` (created from `config.example.toml`, not committe
 
 ### `[recording]`
 
-- `device`: Audio device index
+- `device`: Audio device index, or (part of) its name, e.g. `"Mixed Input"`. Indices change when devices are connected or disconnected; names don't.
 - `sample_rate`: Sample rate in Hz (default: `16000`)
 - `channels`: Number of audio channels
 - `dtype`: Sample format (default: `int16`)
+- `mic_channel`: Input channel of your microphone (default: `0`). With multi-channel input, it is saved on its own as ch0 and all other channels are mixed into ch1, so your voice can be told apart from the other participants. Check the channel order of your Aggregate Device in **Audio MIDI Setup**.
 
 ### `[transcription]`
 

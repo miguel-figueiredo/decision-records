@@ -2,10 +2,11 @@
 # Copy this file to config.toml and adjust it. config.toml is not committed to git.
 
 [recording]
-device = 8          # Audio device index (run `python agent.py <skill>` to list devices)
+device = 8          # Audio device index, or name such as "Mixed Input" (names stay stable when devices are plugged in; run `python agent.py <skill>` to list devices)
 sample_rate = 16000 # Hz
 channels = 17
 dtype = "int16"
+mic_channel = 0     # Input channel of your microphone; recorded on its own (ch0), the other channels are mixed into ch1
 
 [transcription]
 whisper_model = "turbo" # Options: tiny, base, small, medium, large, turbo
