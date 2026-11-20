@@ -83,18 +83,24 @@ def is_speech(segment, audio):
 
 
 def transcribe_channel(model, audio, speaker):
-    """Transcribe one channel and return its speech segments as (start, speaker, text)."""
-    # Not carrying text over between windows keeps one hallucination from seeding the next
-    result = model.transcribe(audio, fp16=False, condition_on_previous_text=False)
+    """Transcribe one channel and return the words of its speech segments as (start, speaker, word).
+
+    Words rather than segments, because a segment can span another speaker's turn on the other channel.
+    """
+    # Not carrying text over between windows keeps one hallucination from seeding the next.
+    # Word timestamps are aligned to the audio: plain segment times drift over long silences.
+    result = model.transcribe(audio, fp16=False, condition_on_previous_text=False, word_timestamps=True)
     return [
-        (segment["start"], speaker, segment["text"].strip())
+        (word["start"], speaker, word["word"].strip())
         for segment in result["segments"]
         if is_speech(segment, audio)
+        for word in segment["words"]
+        if word["word"].strip()
     ]
 
 
 def merge_turns(segments):
-    """Sort segments by start time and join consecutive segments of the same speaker into turns."""
+    """Sort words (or segments) by start time and join consecutive ones of the same speaker into turns."""
     turns = []
     for start, speaker, text in sorted(segments):
         if turns and turns[-1][1] == speaker:
