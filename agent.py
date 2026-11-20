@@ -14,6 +14,7 @@ Usage:
 import sys
 import re
 import argparse
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -23,16 +24,35 @@ from summarize import summarize
 from config import load_config
 
 
+@dataclass(frozen=True)
+class Skill:
+    prompt: str
+    diarize: bool = False
+
+
+def parse_frontmatter(text):
+    """Read the top-level `key: value` lines of YAML frontmatter into a dict of strings."""
+    meta = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        if sep and not line.startswith((" ", "\t")):
+            meta[key.strip()] = value.strip().strip('"\'')
+    return meta
+
+
 def load_skill(name):
-    """Load the body of a skill file from skills/<name>.md, stripping YAML frontmatter."""
+    """Load skills/<name>/SKILL.md: its body becomes the prompt, its frontmatter the settings."""
     path = Path(__file__).parent / "skills" / name / "SKILL.md"
     if not path.exists():
         print(f"Skill not found: {path}", file=sys.stderr)
         sys.exit(1)
     content = path.read_text(encoding="utf-8")
-    # Strip YAML frontmatter (--- ... ---)
-    content = re.sub(r"^---\n.*?\n---\n", "", content, flags=re.DOTALL)
-    return content.strip()
+    meta = {}
+    match = re.match(r"^---\n(.*?)\n---\n", content, flags=re.DOTALL)
+    if match:
+        meta = parse_frontmatter(match.group(1))
+        content = content[match.end():]
+    return Skill(prompt=content.strip(), diarize=meta.get("diarize", "").lower() == "true")
 
 
 def list_skills():
@@ -62,7 +82,9 @@ def main():
     if args.transcription and args.audio:
         parser.error("--transcription and --audio are mutually exclusive.")
 
-    skill_prompt = load_skill(args.skill)
+    skill = load_skill(args.skill)
+    if skill.diarize:
+        print(f"Skill '{args.skill}' requests diarization.")
 
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     transcription_path = Path(f"transcriptions/transcription_{timestamp}.txt")
@@ -109,7 +131,7 @@ def main():
         transcription, config.summarization.model,
         base_url=config.summarization.base_url,
         keychain_service=config.summarization.keychain_service,
-        system_prompt=skill_prompt
+        system_prompt=skill.prompt
     )
     if not summary:
         print("Summarization failed.")

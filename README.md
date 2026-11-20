@@ -84,6 +84,12 @@ Settings live in `config.toml` (created from `config.example.toml`, not committe
 
 - `whisper_model`: Whisper model to use (default: `turbo`; options: `tiny`, `base`, `small`, `medium`, `large`, `turbo`)
 
+### `[diarization]`
+
+Optional. Used by skills whose frontmatter sets `diarize: true`.
+
+- `me`: Your name, used to label your own turns (the mic channel) in diarized transcriptions (default: `Me`)
+
 ### `[summarization]`
 
 - `model`: Claude model name on the AI gateway (default: `claude-haiku-4-5`)

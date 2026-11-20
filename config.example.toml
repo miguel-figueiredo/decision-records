@@ -11,6 +11,9 @@ mic_channel = 0     # Input channel of your microphone; recorded on its own (ch0
 [transcription]
 whisper_model = "turbo" # Options: tiny, base, small, medium, large, turbo
 
+[diarization]
+me = "Me"           # Your name, used to label your own turns in diarized transcriptions (skills with `diarize: true`)
+
 [summarization]
 model = "claude-haiku-4-5"                  # Claude model name on the AI gateway
 #base_url = "https://your-gateway.example.com"  # Required unless ANTHROPIC_BASE_URL is set (which takes precedence)

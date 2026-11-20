@@ -26,6 +26,11 @@ class TranscriptionConfig:
 
 
 @dataclass(frozen=True)
+class DiarizationConfig:
+    me: str = "Me"  # How the user's own turns are labelled in diarized transcriptions
+
+
+@dataclass(frozen=True)
 class SummarizationConfig:
     model: str
     base_url: str | None = None
@@ -37,6 +42,7 @@ class Config:
     recording: RecordingConfig
     transcription: TranscriptionConfig
     summarization: SummarizationConfig
+    diarization: DiarizationConfig
 
 
 def load_config(path=DEFAULT_CONFIG_PATH):
@@ -60,6 +66,7 @@ def load_config(path=DEFAULT_CONFIG_PATH):
             recording=RecordingConfig(**data["recording"]),
             transcription=TranscriptionConfig(**data["transcription"]),
             summarization=SummarizationConfig(**summarization),
+            diarization=DiarizationConfig(**data.get("diarization", {})),
         )
     except (tomllib.TOMLDecodeError, KeyError, TypeError) as e:
         print(f"Invalid config file {path}: {e}", file=sys.stderr)
