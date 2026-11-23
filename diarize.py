@@ -125,5 +125,11 @@ def assign_speaker(start, end, turns):
 
 
 def relabel_words(words, turns):
-    """Replace each word's speaker with the label of the pyannote turn it belongs to."""
+    """Replace each word's speaker with the label of the pyannote turn it belongs to.
+
+    Unchanged if turns is empty (pyannote found no speech on the channel): each word keeps its
+    existing label instead of assign_speaker being asked to pick from no turns at all.
+    """
+    if not turns:
+        return words
     return [(start, end, assign_speaker(start, end, turns), word) for start, end, speaker, word in words]

@@ -129,7 +129,7 @@ def format_turns(turns):
 
 def _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service):
     """Diarize a 2-channel recording: ch0 stays me_name, ch1 is split into Speaker 1..N by pyannote
-    (or stays Others if pyannote can't run)."""
+    (or stays Others if pyannote can't run or fails)."""
     print(f"\nLoading Whisper model '{model_name}'...")
     model = whisper.load_model(model_name)
 
@@ -142,8 +142,15 @@ def _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service):
 
     pipeline = load_diarization_pipeline(hf_keychain_service)
     if pipeline is not None:
-        turns = renumber_speakers(diarize_speakers(pipeline, others_audio, SAMPLE_RATE))
-        others_words = relabel_words(others_words, turns)
+        try:
+            turns = renumber_speakers(diarize_speakers(pipeline, others_audio, SAMPLE_RATE))
+            others_words = relabel_words(others_words, turns)
+        except Exception as e:
+            print(
+                f"Warning: pyannote failed while diarizing ({e}). Remote participants stay labelled "
+                f"'{OTHERS}' instead of being split by speaker.",
+                file=sys.stderr
+            )
 
     return format_turns(merge_turns(drop_word_ends(me_words) + drop_word_ends(others_words)))
 
@@ -152,7 +159,7 @@ def _diarize_mono(file_name, model_name, hf_keychain_service, channels):
     """Diarize a non-2-channel recording: pyannote splits the whole file into Speaker 1..N.
 
     There's no separate mic channel, so the user can't be told apart from everyone else. Falls
-    back to a plain transcription (no diarization) if pyannote can't run, as before step 5.
+    back to a plain transcription (no diarization) if pyannote can't run or fails, as before step 5.
     """
     pipeline = load_diarization_pipeline(hf_keychain_service)
     if pipeline is None:
@@ -160,6 +167,17 @@ def _diarize_mono(file_name, model_name, hf_keychain_service, channels):
             f"Warning: without pyannote, diarization needs a 2-channel recording (mic + others), "
             f"but {file_name} has {channels or 'an unknown number of'} channel(s). "
             "Falling back to a plain transcription.",
+            file=sys.stderr
+        )
+        return transcribe_audio(file_name, model_name), False
+
+    # Diarize before transcribing, so a pyannote failure falls back without a wasted transcription.
+    audio = whisper.audio.load_audio(file_name)
+    try:
+        turns = renumber_speakers(diarize_speakers(pipeline, audio, SAMPLE_RATE))
+    except Exception as e:
+        print(
+            f"Warning: pyannote failed while diarizing ({e}). Falling back to a plain transcription.",
             file=sys.stderr
         )
         return transcribe_audio(file_name, model_name), False
@@ -172,12 +190,9 @@ def _diarize_mono(file_name, model_name, hf_keychain_service, channels):
 
     print(f"\nLoading Whisper model '{model_name}'...")
     model = whisper.load_model(model_name)
-    audio = whisper.audio.load_audio(file_name)
 
     print(f"Transcribing channel ({OTHERS})...")
     words = transcribe_channel(model, audio, OTHERS)
-
-    turns = renumber_speakers(diarize_speakers(pipeline, audio, SAMPLE_RATE))
     words = relabel_words(words, turns)
 
     return format_turns(merge_turns(drop_word_ends(words))), True
