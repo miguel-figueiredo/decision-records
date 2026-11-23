@@ -3,3 +3,4 @@ sounddevice
 numpy
 soundfile
 anthropic
+pyannote.audio>=4,<5

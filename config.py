@@ -29,6 +29,7 @@ class TranscriptionConfig:
 @dataclass(frozen=True)
 class DiarizationConfig:
     me: str = "Me"  # How the user's own turns are labelled in diarized transcriptions
+    hf_keychain_service: str | None = None  # macOS keychain item holding the Hugging Face token for pyannote
 
 
 @dataclass(frozen=True)

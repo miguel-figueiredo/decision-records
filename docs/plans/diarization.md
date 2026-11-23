@@ -57,6 +57,7 @@ Commit: `Separate remote speakers with pyannote`
 - Run pyannote on the Others channel; assign each Others Whisper segment to the pyannote speaker with greatest time overlap → `Speaker 1..N`.
 - Mono fallback becomes: pyannote on the whole file + Whisper, generic `Speaker N` labels (warning that the user can't be identified).
 - Verify: call with 2+ remote participants shows distinct speakers; mono file yields `Speaker N` turns.
+- The pyannote code (token lookup, pipeline loading, running it, renumbering/matching speakers) lives in its own module, `diarize.py` (see `docs/plans/diarize-module.md`), not in `transcribe.py`.
 
 ## Critical files
 `record.py`, `transcribe.py`, `agent.py`, `config.py`, `config.example.toml`, `README.md`, `requirements.txt`, `skills/decision-records/SKILL.md`, `skills/meeting-summary/SKILL.md`.

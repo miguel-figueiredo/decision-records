@@ -14,6 +14,7 @@ whisper_model = "turbo" # Options: tiny, base, small, medium, large, turbo
 
 [diarization]
 me = "Me"           # Your name, used to label your own turns in diarized transcriptions (skills with `diarize: true`)
+#hf_keychain_service = "huggingface-token" # macOS keychain item holding a Hugging Face token (for pyannote); not needed if HF_TOKEN is set (which takes precedence) or `hf auth login` was run
 
 [summarization]
 model = "claude-haiku-4-5"                  # Claude model name on the AI gateway

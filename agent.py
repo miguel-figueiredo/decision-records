@@ -64,12 +64,17 @@ def looks_diarized(transcription):
 
 
 def speaker_note(me_name):
-    """Explains the diarized transcription format to the summarizer."""
+    """Explains the diarized transcription format to the summarizer.
+
+    `me_name` may not appear at all: a recording with no separate mic channel can't identify the
+    user, and labels everyone (the user included) `Speaker 1`, `Speaker 2`, etc.
+    """
     return (
         "\n\n## Speakers\n\n"
         "The transcription is diarized: each line is `[HH:MM:SS] Speaker: text`, where the time counts "
         "from the start of the recording. "
-        f"`{me_name}` is the user who recorded the meeting; every other label is another participant. "
+        f"`{me_name}`, if present, is the user who recorded the meeting; every other label "
+        "(including `Speaker 1`, `Speaker 2`, etc. if the user isn't identified by name) is another participant. "
         "Attribute decisions, proposals, and action items to the speakers who made them "
         "when the transcription makes that clear."
     )
@@ -141,7 +146,8 @@ def main():
 
         if skill.diarize:
             transcription, diarized = transcribe_diarized(
-                audio_file, config.transcription.whisper_model, config.diarization.me
+                audio_file, config.transcription.whisper_model, config.diarization.me,
+                config.diarization.hf_keychain_service
             )
         else:
             transcription, diarized = transcribe_audio(audio_file, config.transcription.whisper_model), False

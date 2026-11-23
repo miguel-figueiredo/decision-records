@@ -9,6 +9,8 @@ import numpy as np
 import whisper
 from pathlib import Path
 
+from diarize import load_diarization_pipeline, diarize_speakers, renumber_speakers, relabel_words
+
 SAMPLE_RATE = whisper.audio.SAMPLE_RATE
 
 # Whisper's own markers for a segment that is probably not speech
@@ -83,20 +85,26 @@ def is_speech(segment, audio):
 
 
 def transcribe_channel(model, audio, speaker):
-    """Transcribe one channel and return the words of its speech segments as (start, speaker, word).
+    """Transcribe one channel and return the words of its speech segments as (start, end, speaker, word).
 
     Words rather than segments, because a segment can span another speaker's turn on the other channel.
+    The end time lets a pyannote speaker turn (see diarize.diarize_speakers) be matched to each word.
     """
     # Not carrying text over between windows keeps one hallucination from seeding the next.
     # Word timestamps are aligned to the audio: plain segment times drift over long silences.
     result = model.transcribe(audio, fp16=False, condition_on_previous_text=False, word_timestamps=True)
     return [
-        (word["start"], speaker, word["word"].strip())
+        (word["start"], word["end"], speaker, word["word"].strip())
         for segment in result["segments"]
         if is_speech(segment, audio)
         for word in segment["words"]
         if word["word"].strip()
     ]
+
+
+def drop_word_ends(words):
+    """Drop each word's end time: the (start, speaker, word) triples merge_turns/format_turns use."""
+    return [(start, speaker, word) for start, end, speaker, word in words]
 
 
 def merge_turns(segments):
@@ -119,42 +127,91 @@ def format_turns(turns):
     return "\n".join(f"[{format_timestamp(start)}] {speaker}: {text}" for start, speaker, text in turns)
 
 
-def transcribe_diarized(file_name, model_name, me_name):
-    """Transcribe a 2-channel recording (ch0 = the user's mic, ch1 = everyone else) into speaker turns.
+def _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service):
+    """Diarize a 2-channel recording: ch0 stays me_name, ch1 is split into Speaker 1..N by pyannote
+    (or stays Others if pyannote can't run)."""
+    print(f"\nLoading Whisper model '{model_name}'...")
+    model = whisper.load_model(model_name)
 
-    Returns (text, diarized). Files that aren't 2-channel fall back to a plain transcription,
-    with diarized = False.
+    print(f"Transcribing channel 0 ({me_name})...")
+    me_words = transcribe_channel(model, load_channel(file_name, 0), me_name)
+
+    print(f"Transcribing channel 1 ({OTHERS})...")
+    others_audio = load_channel(file_name, 1)
+    others_words = transcribe_channel(model, others_audio, OTHERS)
+
+    pipeline = load_diarization_pipeline(hf_keychain_service)
+    if pipeline is not None:
+        turns = renumber_speakers(diarize_speakers(pipeline, others_audio, SAMPLE_RATE))
+        others_words = relabel_words(others_words, turns)
+
+    return format_turns(merge_turns(drop_word_ends(me_words) + drop_word_ends(others_words)))
+
+
+def _diarize_mono(file_name, model_name, hf_keychain_service, channels):
+    """Diarize a non-2-channel recording: pyannote splits the whole file into Speaker 1..N.
+
+    There's no separate mic channel, so the user can't be told apart from everyone else. Falls
+    back to a plain transcription (no diarization) if pyannote can't run, as before step 5.
     """
-    if not Path(file_name).exists():
-        print(f"Audio file not found: {file_name}")
-        return None, False
-
-    channels = channel_count(file_name)
-    if channels != 2:
+    pipeline = load_diarization_pipeline(hf_keychain_service)
+    if pipeline is None:
         print(
-            f"Warning: diarization needs a 2-channel recording (mic + others), "
+            f"Warning: without pyannote, diarization needs a 2-channel recording (mic + others), "
             f"but {file_name} has {channels or 'an unknown number of'} channel(s). "
             "Falling back to a plain transcription.",
             file=sys.stderr
         )
         return transcribe_audio(file_name, model_name), False
 
+    print(
+        "Warning: this isn't a 2-channel recording, so the user can't be identified by channel; "
+        "every speaker, including the user, will be labelled 'Speaker N'.",
+        file=sys.stderr
+    )
+
+    print(f"\nLoading Whisper model '{model_name}'...")
+    model = whisper.load_model(model_name)
+    audio = whisper.audio.load_audio(file_name)
+
+    print(f"Transcribing channel ({OTHERS})...")
+    words = transcribe_channel(model, audio, OTHERS)
+
+    turns = renumber_speakers(diarize_speakers(pipeline, audio, SAMPLE_RATE))
+    words = relabel_words(words, turns)
+
+    return format_turns(merge_turns(drop_word_ends(words))), True
+
+
+def transcribe_diarized(file_name, model_name, me_name, hf_keychain_service=None):
+    """Transcribe a recording into speaker turns, identifying the user by channel where possible.
+
+    2-channel recordings (ch0 = the user's mic, ch1 = everyone else): each channel is transcribed
+    separately; ch1 is split into `Speaker 1..N` by pyannote (local diarization), ch0 stays
+    `me_name`. Other files: Whisper transcribes the mono mix and pyannote splits the whole
+    recording into `Speaker 1..N` -- the user can't be identified from a single channel, so a
+    warning is printed. If pyannote can't run: the 2-channel case keeps the `Others` label; the
+    other case falls back fully to a plain transcription, as it did before pyannote.
+
+    Returns (text, diarized).
+    """
+    if not Path(file_name).exists():
+        print(f"Audio file not found: {file_name}")
+        return None, False
+
     try:
-        print(f"\nLoading Whisper model '{model_name}'...")
-        model = whisper.load_model(model_name)
+        channels = channel_count(file_name)
+        if channels == 2:
+            text = _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service)
+            diarized = True
+        else:
+            text, diarized = _diarize_mono(file_name, model_name, hf_keychain_service, channels)
 
-        segments = []
-        for channel, speaker in ((0, me_name), (1, OTHERS)):
-            print(f"Transcribing channel {channel} ({speaker})...")
-            segments += transcribe_channel(model, load_channel(file_name, channel), speaker)
-
-        text = format_turns(merge_turns(segments))
-
-        print("\n=== Transcription ===")
-        print(text)
-        print("=" * 50)
-
-        return text, True
+        if diarized:
+            print("\n=== Transcription ===")
+            print(text)
+            print("=" * 50)
+        return text, diarized
 
     except Exception as e:
         print(f"Error during transcription: {e}", file=sys.stderr)

@@ -1,8 +1,9 @@
 import os
-import subprocess
 import sys
 
 import anthropic
+
+from keychain import read_secret
 
 
 def _api_key(keychain_service):
@@ -10,11 +11,7 @@ def _api_key(keychain_service):
     key = os.environ.get("ANTHROPIC_API_KEY")
     if key:
         return key
-    result = subprocess.run(
-        ["security", "find-generic-password", "-s", keychain_service, "-w"],
-        capture_output=True, text=True, check=True
-    )
-    return result.stdout.strip()
+    return read_secret(keychain_service)
 
 
 def summarize(text, model, base_url, keychain_service=None, system_prompt=""):
