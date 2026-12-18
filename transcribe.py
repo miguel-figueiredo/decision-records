@@ -3,6 +3,7 @@ Audio transcriber using OpenAI Whisper.
 Transcribes a WAV file to text, optionally labelling who spoke each turn.
 """
 
+import json
 import subprocess
 import sys
 import numpy as np
@@ -127,9 +128,34 @@ def format_turns(turns):
     return "\n".join(f"[{format_timestamp(start)}] {speaker}: {text}" for start, speaker, text in turns)
 
 
+def save_words(path, words):
+    """Write a word list (as returned by transcribe_diarized) to path as JSON."""
+    Path(path).write_text(
+        json.dumps([
+            {"start": start, "end": end, "speaker": speaker, "word": word}
+            for start, end, speaker, word in words
+        ]),
+        encoding="utf-8"
+    )
+
+
+def load_words(path):
+    """Read a word list saved by save_words. None if path doesn't exist."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [(entry["start"], entry["end"], entry["speaker"], entry["word"]) for entry in data]
+
+
 def _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service):
     """Diarize a 2-channel recording: ch0 stays me_name, ch1 is split into Speaker 1..N by pyannote
-    (or stays Others if pyannote can't run or fails)."""
+    (or stays Others if pyannote can't run or fails).
+
+    Returns (text, words): words is the merged (start, end, speaker, word) list -- me_words plus
+    the relabelled others_words, sorted by start -- the same words format_turns' text is built
+    from, just before drop_word_ends discards the end time merge_turns doesn't need.
+    """
     print(f"\nLoading Whisper model '{model_name}'...")
     model = whisper.load_model(model_name)
 
@@ -152,7 +178,8 @@ def _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service):
                 file=sys.stderr
             )
 
-    return format_turns(merge_turns(drop_word_ends(me_words) + drop_word_ends(others_words)))
+    words = sorted(me_words + others_words)
+    return format_turns(merge_turns(drop_word_ends(words))), words
 
 
 def _diarize_mono(file_name, model_name, hf_keychain_service, channels):
@@ -208,26 +235,28 @@ def transcribe_diarized(file_name, model_name, me_name, hf_keychain_service=None
     warning is printed. If pyannote can't run: the 2-channel case keeps the `Others` label; the
     other case falls back fully to a plain transcription, as it did before pyannote.
 
-    Returns (text, diarized).
+    Returns (text, diarized, words). words is the merged (start, end, speaker, word) list from
+    the 2-channel path, or None for mono / fallback / error paths (no per-word data to save).
     """
     if not Path(file_name).exists():
         print(f"Audio file not found: {file_name}")
-        return None, False
+        return None, False, None
 
     try:
         channels = channel_count(file_name)
         if channels == 2:
-            text = _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service)
+            text, words = _diarize_two_channel(file_name, model_name, me_name, hf_keychain_service)
             diarized = True
         else:
             text, diarized = _diarize_mono(file_name, model_name, hf_keychain_service, channels)
+            words = None
 
         if diarized:
             print("\n=== Transcription ===")
             print(text)
             print("=" * 50)
-        return text, diarized
+        return text, diarized, words
 
     except Exception as e:
         print(f"Error during transcription: {e}", file=sys.stderr)
-        return None, False
+        return None, False, None

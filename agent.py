@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from record import list_audio_devices, record_audio
-from transcribe import transcribe_audio, transcribe_diarized
+from transcribe import transcribe_audio, transcribe_diarized, save_words, load_words
 from summarize import summarize
 from config import load_config
 
@@ -123,6 +123,7 @@ def main():
             sys.exit(1)
         transcription = args.transcription.read_text(encoding="utf-8")
         diarized = looks_diarized(transcription)
+        words = load_words(args.transcription.with_suffix(".words.json"))
     else:
         if args.audio:
             if not args.audio.exists():
@@ -145,18 +146,24 @@ def main():
                 return
 
         if skill.diarize:
-            transcription, diarized = transcribe_diarized(
+            transcription, diarized, words = transcribe_diarized(
                 audio_file, config.transcription.whisper_model, config.diarization.me,
                 config.diarization.hf_keychain_service
             )
         else:
-            transcription, diarized = transcribe_audio(audio_file, config.transcription.whisper_model), False
+            transcription = transcribe_audio(audio_file, config.transcription.whisper_model)
+            diarized, words = False, None
         if not transcription:
             print("No transcription available.")
             return
 
         transcription_path.write_text(transcription, encoding="utf-8")
         print(f"Transcription saved to {transcription_path}")
+
+        if words:
+            words_path = transcription_path.with_suffix(".words.json")
+            save_words(words_path, words)
+            print(f"Words saved to {words_path}")
 
     system_prompt = skill.prompt
     if diarized:
